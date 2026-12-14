@@ -60,3 +60,11 @@ O [CI ARM64](https://github.com/byancar/Suwayomi-Server/actions/runs/49310339184
 
 - Em uma inicialização houve um SIGSEGV em `getenv` chamado por `libdbus`. O relatório da JVM ficou em `/data/hs_err_pid7.log`. A causa permanece em investigação. Após um reinício automático o serviço ficou saudável e o Comix voltou a transmitir quadros pela WebView.
 - A extensão Comix em inglês ainda recebeu HTTP 403 na API e tentou ler HTML como JSON ao listar os populares. A página inicial e os scripts responderam HTTP 200. Verificar a integração da extensão separadamente antes de atribuir uma nova falha ao perfil.
+
+## Desempenho da biblioteca
+
+A migration M0069 indexa a biblioteca por usuário e os capítulos por mangá, número e desempates. A consulta de biblioteca usa igualdade direta para `condition.inLibrary = true`. O valor falso continua incluindo obras sem registro do usuário. Ao pedir `nodes.chapters.totalCount` com contadores de leitura, download ou favoritos, o GraphQL reutiliza a agregação do DataLoader da requisição.
+
+Em uma cópia isolada do H2 no Orange Pi 4 Pro com 506 obras na biblioteca e 65.437 capítulos, o EXPLAIN ANALYZE aquecido da consulta de IDs de maior número passou de 297 para 35 ms. A seleção de IDs da biblioteca sem categoria passou de 22 para 12 ms. São amostras individuais de SQL simplificado. A consulta GraphQL completa inclui outros campos e pode levar mais tempo.
+
+O H2 ignorou o índice experimental de categoria. Nos testes de seis consultas de seleção de capítulos com dois ou quatro workers, lotes de 100, 250 e 500 IDs não mostraram vantagem consistente sobre um lote de 506. Mantivemos o agendamento dos DataLoaders e os avisos do Exposed.

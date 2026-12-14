@@ -109,6 +109,7 @@ class ChapterCountForMangaDataLoader : KotlinDataLoader<Int, Int> {
 }
 
 data class MangaChapterStats(
+    val totalCount: Int,
     val unreadCount: Int,
     val downloadCount: Int,
     val bookmarkCount: Int,
@@ -142,11 +143,13 @@ class ChapterFlagCountForMangaDataLoader : KotlinDataLoader<Int, MangaChapterSta
                             .Else(intLiteral(0))
                             .sum()
 
+                    val totalCount = ChapterTable.id.count()
                     val statsByMangaId =
                         ChapterTable
                             .getWithUserData(userId)
                             .select(
                                 ChapterTable.manga,
+                                totalCount,
                                 unreadCount,
                                 downloadCount,
                                 bookmarkCount,
@@ -158,6 +161,7 @@ class ChapterFlagCountForMangaDataLoader : KotlinDataLoader<Int, MangaChapterSta
 
                                 mangaId to
                                     MangaChapterStats(
+                                        totalCount = it[totalCount].toInt(),
                                         unreadCount = it[unreadCount] ?: 0,
                                         downloadCount = it[downloadCount] ?: 0,
                                         bookmarkCount = it[bookmarkCount] ?: 0,
@@ -166,6 +170,7 @@ class ChapterFlagCountForMangaDataLoader : KotlinDataLoader<Int, MangaChapterSta
 
                     ids.map {
                         statsByMangaId[it] ?: MangaChapterStats(
+                            totalCount = 0,
                             unreadCount = 0,
                             downloadCount = 0,
                             bookmarkCount = 0,
@@ -184,8 +189,7 @@ class HasDuplicateChaptersForMangaDataLoader : KotlinDataLoader<Int, Boolean> {
             future {
                 transaction {
                     addLogger(Slf4jSqlDebugLogger)
-                    // One group per manga instead of one per (manga, chapter number): no index covers that pair,
-                    // and on H2 grouping a library's chapters by it cost about 3x as much
+                    // Keep one group per manga to avoid materializing every distinct chapter number.
                     val chapterCount = ChapterTable.id.count()
                     val distinctNumberCount = ChapterTable.chapter_number.countDistinct()
                     val mangaIdsWithDuplicates =
