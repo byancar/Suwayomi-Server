@@ -53,10 +53,10 @@ class CloudflareInterceptor(
         }
 
         if (!serverConfig.flareSolverrEnabled.value) {
-            throw IOException("Cloudflare bypass currently disabled")
+            return originalResponse
         }
 
-        logger.debug { "Cloudflare anti-bot is on, CloudflareInterceptor is kicking in..." }
+        logger.debug { "Checking HTTP ${originalResponse.code} from ${originalRequest.url.host}" }
 
         val flareResponseFallback = serverConfig.flareSolverrAsResponseFallback.value
 
@@ -65,7 +65,7 @@ class CloudflareInterceptor(
             resolveCloudflare(chain, originalRequest, originalResponse, flareResponseFallback)
         } catch (e: Exception) {
             // Because OkHttp's enqueue only handles IOExceptions, wrap the exception so that we don't crash the entire app
-            throw IOException(e)
+            throw if (e is IOException) e else IOException(e)
         }
     }
 
@@ -154,10 +154,11 @@ class CloudflareInterceptor(
         originalResponse: Response,
         flareResponseFallback: Boolean,
     ): Response {
-        logger.debug { "FlareSolverr failed to detect Cloudflare challenge" }
+        logger.debug { "No challenge detected for ${originalRequest.url.host}" }
 
         val solution = flareResponse.solution
-        if (flareResponseFallback && solution.status in 200..299) {
+        checkDocumentStatus(originalResponse, solution.status, solution.headers)
+        if (flareResponseFallback) {
             val response =
                 fallbackResponse(originalResponse, solution.status, solution.response, solution.headers)
             if (response != null) {

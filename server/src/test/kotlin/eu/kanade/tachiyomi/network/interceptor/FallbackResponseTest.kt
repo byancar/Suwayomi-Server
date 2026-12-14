@@ -64,4 +64,28 @@ class FallbackResponseTest {
     fun skipsImagePreview() {
         assertNull(fallback("<title>cover.png (32\u00d732)</title>"))
     }
+
+    @Test
+    fun reportsSourceErrorsWithoutLeakingQueryOrRepeatingRequests() {
+        val request = Request.Builder().url("https://example.org/api?key=secret").build()
+        val original =
+            Response.Builder()
+                .request(request)
+                .protocol(Protocol.HTTP_2)
+                .code(403)
+                .message("Forbidden")
+                .build()
+        checkDocumentStatus(original, 200, null)
+        for (code in listOf(401, 403, 429, 500, 503, 0)) {
+            val failure =
+                assertFailsWith<IOException> {
+                    checkDocumentStatus(original, code, mapOf("retry-after" to "30"))
+                }
+            val message = failure.message.orEmpty()
+            assertEquals(false, message.contains("secret"))
+            assertEquals(true, message.contains("HTTP ${if (code == 0) 403 else code}"))
+            if (code == 429) assertEquals(true, message.contains("30 seconds"))
+            if (code == 0) assertEquals(true, message.contains("status unavailable"))
+        }
+    }
 }

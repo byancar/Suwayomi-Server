@@ -85,3 +85,7 @@ A nova imagem usava 809 MiB ao final. O kernel não forneceu o pico de memória.
 Quando o FlareSolverr informa que nenhum desafio foi detectado, o servidor valida o corpo alternativo 2xx antes de atualizar o User-Agent. O interceptor reconhece JSON por Accept, pelo tipo declarado na resposta ou, com Accept ausente ou genérico, por um segmento `api` ou final `.json` no caminho. HTML solicitado explicitamente permanece HTML.
 
 O servidor aceita JSON puro ou encapsulado em um elemento pre isolado do Chromium. Ele descarta os cabeçalhos da resposta de erro original. Um aviso `Invalid fallback` indica corpo vazio ou formato incompatível e inclui host e status original. Uma recusa HTTP 403 pode persistir mesmo com o serviço funcionando. Testes locais em `FallbackResponseTest`.
+
+## HTTP da origem
+
+Quando o FlareSolverr informa que nao detectou desafio, o interceptor verifica solution.status antes de usar o corpo ou cookies. Erros do documento encerram a tentativa com host e codigo HTTP. Status 0 preserva o codigo original com aviso de status desconhecido. Em 429 nao ha nova tentativa automatica pelo interceptor. Retry-After em segundos e exibido quando disponivel. O status HTTP de POST /v1 descreve apenas o servico interno.
