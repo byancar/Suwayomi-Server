@@ -23,7 +23,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import suwayomi.tachidesk.server.serverConfig
 import suwayomi.tachidesk.server.util.buildSocksProxyUrl
@@ -157,25 +156,15 @@ class CloudflareInterceptor(
     ): Response {
         logger.debug { "FlareSolverr failed to detect Cloudflare challenge" }
 
-        if (flareResponseFallback &&
-            flareResponse.solution.status in 200..299 &&
-            flareResponse.solution.response != null
-        ) {
-            val isImage =
-                flareResponse.solution.response.contains(CHROME_IMAGE_TEMPLATE_REGEX)
-            if (!isImage) {
-                logger.debug { "Falling back to FlareSolverr response" }
-
-                setUserAgent(flareResponse.solution.userAgent)
-
-                return originalResponse
-                    .newBuilder()
-                    .code(flareResponse.solution.status)
-                    .body(flareResponse.solution.response.toResponseBody())
-                    .build()
-            } else {
-                logger.debug { "FlareSolverr response is an image html template, not falling back" }
+        val solution = flareResponse.solution
+        if (flareResponseFallback && solution.status in 200..299) {
+            val response =
+                fallbackResponse(originalResponse, solution.status, solution.response, solution.headers)
+            if (response != null) {
+                setUserAgent(solution.userAgent)
+                return response
             }
+            logger.debug { "Skipping Chromium image preview" }
         }
 
         val request =
@@ -200,7 +189,6 @@ class CloudflareInterceptor(
         private val ERROR_CODES = listOf(403, 503)
         private val SERVER_CHECK = arrayOf("cloudflare-nginx", "cloudflare")
         val COOKIE_NAMES = listOf("cf_clearance")
-        private val CHROME_IMAGE_TEMPLATE_REGEX = Regex("""<title>(.*?) \(\d+×\d+\)</title>""")
     }
 }
 

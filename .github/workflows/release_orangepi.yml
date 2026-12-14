@@ -47,7 +47,7 @@ jobs:
         run: make build
 
       - name: Check offline source resolution
-        run: ./gradlew :server:test --tests suwayomi.tachidesk.OfflineSourceDirectoryTest --stacktrace
+        run: ./gradlew :server:test --tests suwayomi.tachidesk.OfflineSourceDirectoryTest --tests eu.kanade.tachiyomi.network.interceptor.FallbackResponseTest --stacktrace
 
       - name: Install Debian packaging dependencies
         run: |
