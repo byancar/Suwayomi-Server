@@ -46,6 +46,9 @@ jobs:
           ProductBuildType: Stable
         run: make build
 
+      - name: Check offline source resolution
+        run: ./gradlew :server:test --tests suwayomi.tachidesk.OfflineSourceDirectoryTest --stacktrace
+
       - name: Install Debian packaging dependencies
         run: |
           sudo apt-get update
