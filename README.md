@@ -10,11 +10,13 @@
   - [Integrated clients](#integrated-clients)
   - [Other clients](#other-clients-potentially-inactive-or-abandoned)
 - [Downloading and Running the app](#downloading-and-running-the-app)
+  - [Run from source on Windows or Linux](#run-from-source-on-windows-or-linux)
   - [Using Operating System Specific Bundles](#using-operating-system-specific-bundles)
     - [Windows](#windows)
     - [macOS](#macos)
     - [GNU/Linux](#gnulinux)
     - [Orange Pi (ARM64)](#orange-pi-arm64)
+      - [Run the Orange Pi build with Docker](#run-the-orange-pi-build-with-docker)
   - [Other methods of getting Suwayomi](#other-methods-of-getting-suwayomi)
     - [Docker](#docker)
     - [Arch Linux](#arch-linux)
@@ -89,6 +91,21 @@ These clients are built-in options, and the server can keep them automatically u
 - [Suwayomi Client for KOReader](https://github.com/LK4D4/suwayomi.koplugin): KOReader plugin; works anywhere KOReader can run (Android, Kindle, Kobo, etc.); requires access to a running server
 
 # Downloading and Running the app
+## Run from source on Windows or Linux
+
+Install Git, a JDK (Java 25 is used in CI) and GNU Make. On Windows, run `winget install --id GnuWin32.Make -e` and reopen PowerShell with `make.exe` on your PATH. On Debian or Ubuntu, install Make with `sudo apt install make`.
+
+From the repository root, run `make run`. The Makefile selects `gradlew.bat` on Windows and `./gradlew` on Linux. The first launch downloads Gradle, dependencies and the WebUI. Open [localhost:4567](http://localhost:4567) and press Ctrl+C in the terminal to stop the server.
+
+| Command | Result |
+| --- | --- |
+| `make build` | Build the JAR with the bundled WebUI in `server/build/` |
+| `make test` | Run the Gradle tests |
+| `make lint` | Check Kotlin formatting |
+| `make clean` | Remove Gradle build outputs |
+
+To run directly through the wrapper, use `.\gradlew.bat :server:downloadWebUI :server:run` in PowerShell or `./gradlew :server:downloadWebUI :server:run` on Linux.
+
 ## Using Operating System Specific Bundles
 To facilitate the use of Suwayomi we provide bundle releases that include The Java Runtime Environment, ElectronJS and the Suwayomi-Launcher.
 
@@ -151,7 +168,16 @@ Open `http://<orange-pi-ip>:4567` in your browser. The service stores data in `/
 
 #### Run the Orange Pi build with Docker
 
-On a 64-bit Orange Pi with Docker Compose v2, run the following as the user who will own the data. The default image runs the server and WebUI headlessly. If GHCR asks for authentication, sign in with a GitHub account that has read access to the package.
+Use the [public ARM64 images](https://github.com/byancar/Suwayomi-Server/pkgs/container/suwayomi-server) on an Orange Pi 4 Pro running 64-bit Linux. Compose pulls the server and WebUI together. The Debian package is only needed for a native installation.
+
+| Image | Rolling tag | Pinned example |
+| --- | --- | --- |
+| Lite (default) | `orangepi` | `orangepi-v2.4.2518` |
+| Full with Xvfb and WebView enabled | `orangepi-full` | `orangepi-full-v2.4.2518` |
+
+Both [v2.4.2518 ARM64 builds](https://github.com/byancar/Suwayomi-Server/actions/runs/49286563505) passed the health, WebUI, metrics and shutdown checks. Test Chromium-dependent extensions on your board before relying on them.
+
+For a fresh install, run the following in Bash with Git, curl and Docker Compose v2 installed. Use the account that will own the data.
 
 ```bash
 git clone --single-branch -b release/orangepi https://github.com/byancar/Suwayomi-Server.git
@@ -160,7 +186,7 @@ mkdir -p data/{downloads,backups,local,tmp}
 printf 'PUID=%s\nPGID=%s\n' "$(id -u)" "$(id -g)" > .env
 docker compose up -d
 docker compose ps
-curl -fsS http://localhost:4567/health
+curl --retry 30 --retry-delay 3 --retry-connrefused -fsS http://localhost:4567/health
 ```
 
 Open `http://<orange-pi-ip>:4567` on your LAN. Use `docker compose logs -f suwayomi` to inspect startup. To reuse an existing installation, stop it, back up its data and set `DATA_DIR`, `DOWNLOADS_DIR`, `BACKUPS_DIR` and `LOCAL_DIR` in `.env` to the existing absolute paths before starting Compose. Create each directory with write access for the configured UID and GID.
@@ -180,7 +206,7 @@ Set both `PROFILE` and `MEM_LIMIT` in `.env`. These are starting points for test
 - `ORANGEPI_METRICS=true` enables Prometheus text at `/metrics` with heap, free space and thermal zone 0 when readable. Use the same access controls as the WebUI.
 - H2 is the default. For a fresh PostgreSQL installation, set a strong `POSTGRES_PASSWORD` in `.env` and use `docker compose -f compose.yaml -f compose.postgres.yaml up -d`. Keep both file arguments for future Compose commands. Switching databases requires a backup and restore.
 
-To update, run `docker compose pull && docker compose up -d`. For a specific image, set `TAG=orangepi-<full-commit-sha>` or `TAG=orangepi-full-<full-commit-sha>` and recreate the container. Back up the database before upgrading in case a migration requires restoring it on rollback.
+To pin a tested release, add `TAG=orangepi-v2.4.2518` to `.env`. To follow a rolling tag, use `TAG=orangepi` or `TAG=orangepi-full`. Apply changes with `docker compose pull && docker compose up -d`. For a specific image, set `TAG=orangepi-<full-commit-sha>` or `TAG=orangepi-full-<full-commit-sha>` and recreate the container. Back up the database before upgrading in case a migration requires restoring it on rollback.
 
 ## Other methods of getting Suwayomi
 ### Docker
