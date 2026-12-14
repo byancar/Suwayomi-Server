@@ -199,6 +199,9 @@ object JavalinSetup {
     fun RoutesConfig.defineCore() {
         val loginPath = ServerSubpath.maybeAddAsPrefix("/login.html")
 
+        val healthPath = ServerSubpath.maybeAddAsPrefix("/health")
+        get(healthPath) { ctx -> ctx.result("OK") }
+
         get(loginPath) { ctx ->
             val randomToken = UUID.randomUUID().toString()
             ctx.sessionAttribute("form-csrf-token", randomToken)
@@ -260,6 +263,8 @@ object JavalinSetup {
         }
 
         beforeMatched { ctx ->
+            if (ctx.path() == healthPath && ctx.method() == HandlerType.GET) return@beforeMatched
+
             val isWebManifest =
                 listOf("site.webmanifest", "manifest.json", "login.html").any {
                     ctx.path().endsWith(it)

@@ -15,6 +15,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -163,6 +164,13 @@ class Downloader(
             if (download.state == Finished) {
                 finishDownload(downloadLogger, download)
                 break
+            }
+
+            val minimumFreeMiB = System.getenv("MIN_FREE_MIB")?.toLongOrNull() ?: 0L
+            if (minimumFreeMiB > 0 && java.io.File("/data/downloads").usableSpace / 1048576 < minimumFreeMiB) {
+                downloadLogger.warn { "Low disk space, waiting before downloading the next chapter" }
+                delay(60_000L)
+                continue
             }
 
             try {

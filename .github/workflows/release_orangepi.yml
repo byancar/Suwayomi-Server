@@ -76,3 +76,54 @@ jobs:
             dist/*.deb
             dist/SHA256SUMS
           if-no-files-found: error
+
+      - name: Prepare Docker build context
+        run: |
+          mkdir -p image/server/build image/orangepi
+          cp server/build/Suwayomi-Server-*.jar image/server/build/
+          cp orangepi/Dockerfile orangepi/start.sh image/orangepi/
+          tar -czf image.tar.gz -C image .
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: orangepi-image-input
+          path: image.tar.gz
+          retention-days: 1
+
+  docker:
+    needs: package
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [lite, full]
+    env:
+      IMAGE: ghcr.io/byancar/suwayomi-server
+      TAG: ${{ matrix.variant == 'lite' && 'orangepi' || 'orangepi-full' }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: orangepi-image-input
+      - name: Build and smoke test
+        run: |
+          tar -xzf image.tar.gz
+          docker build -f orangepi/Dockerfile --build-arg WEBVIEW=${{ matrix.variant == 'full' }} \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            -t "$IMAGE:$TAG-$GITHUB_SHA" .
+          docker run -d --name suwa -p 127.0.0.1:4567:4567 "$IMAGE:$TAG-$GITHUB_SHA"
+          trap 'docker logs suwa' EXIT
+          curl --retry 30 --retry-delay 3 --retry-all-errors -fsS http://localhost:4567/health | grep -qx OK
+          curl -fsSL http://localhost:4567/ | grep -i '<html'
+          docker stop -t 60 suwa
+      - name: Publish verified image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$TAG-$GITHUB_SHA"
+          docker tag "$IMAGE:$TAG-$GITHUB_SHA" "$IMAGE:$TAG"
+          docker push "$IMAGE:$TAG"
