@@ -80,3 +80,30 @@ internal fun fallbackResponse(
         .body((json ?: content.orEmpty()).toResponseBody("$type; charset=utf-8".toMediaType()))
         .build()
 }
+
+// A successful POST /v1 can still describe an HTTP error from the source.
+internal fun checkDocumentStatus(
+    original: Response,
+    status: Int,
+    headers: Map<String, String>?,
+) {
+    if (status in 200..299) return
+    val host = original.request.url.host
+    val reason =
+        when (status) {
+            401 -> "Authentication required"
+            403 -> "Access denied by source"
+            429 -> {
+                val delay =
+                    headers?.entries?.firstOrNull { it.key.equals("Retry-After", true) }?.value
+                        ?: original.header("Retry-After")
+                val seconds = delay?.toLongOrNull()?.takeIf { it >= 0 }
+                if (seconds == null) "Rate limited" else "Rate limited, retry after $seconds seconds"
+            }
+            in 500..599 -> "Source unavailable"
+            in 300..499 -> "Source request failed"
+            else -> "Document status unavailable"
+        }
+    val code = if (status in 300..599) status else original.code
+    throw IOException("$reason for $host (HTTP $code)")
+}
