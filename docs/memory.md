@@ -1,0 +1,62 @@
+# Suwayomi Server no Orange Pi
+
+Registro técnico de 14/12/2026 para a branch `release/orangepi` do fork `byancar/Suwayomi-Server`. Consulte o [README](../README.md#orange-pi-arm64) para instalar e o [workflow ARM64](../.github/workflows/release_orangepi.yml) para conferir a publicação.
+
+## Arquitetura
+
+- A WebUI se comunica com o servidor Kotlin/Javalin por GraphQL em `/api/graphql`. A leitura de imagens usa rotas HTTP. A WebView envia quadros JPEG por WebSocket em `/api/v1/webview`.
+- O módulo `server` integra extensões compatíveis com Mihon, OkHttp, fila de downloads e persistência via Exposed. `AndroidCompat` fornece APIs Android e a ponte de navegação com Chromium.
+- H2 é o banco padrão. O arquivo principal é `/data/database.mv.db`. O [Compose opcional](../orangepi/compose.postgres.yaml) usa PostgreSQL. A troca de banco exige migração ou restauração.
+- A imagem Lite executa Java 21 e a WebUI. A Full adiciona Xvfb e habilita KCEF. O `CEFManager` prepara os binários em `/data/bin/kcef` e inicializa o Chromium na primeira solicitação de WebView. O perfil persistente fica em `/data/cache/kcef`.
+- O arquivo [start.sh](../orangepi/start.sh) define as propriedades JVM. O perfil Balanced usa heap de 768 MiB e duas fontes simultâneas. O limite do container também precisa comportar Chromium, memória nativa e Xvfb.
+
+## Build e distribuição
+
+Na raiz, use `make run` para iniciar o servidor com WebUI, `make build` para criar o JAR, `make test` para testes e `make lint` para formatação. O Makefile escolhe o Gradle Wrapper de Windows ou Linux.
+
+O push na branch de release dispara o build com histórico completo, JDK 25 e alvo Java 21. A versão `v2.4.N` usa a contagem de commits. O CI valida a resolução de downloads offline, gera o Debian ARM64 com SHA256SUMS e testa as imagens em runners ARM64. Cada variante publica no GHCR após seus próprios testes.
+
+| Variante | Tag móvel | Tag fixa |
+| --- | --- | --- |
+| Lite | `orangepi` | `orangepi-v2.4.N` |
+| Full | `orangepi-full` | `orangepi-full-v2.4.N` |
+
+O repositório de imagens é `ghcr.io/byancar/suwayomi-server`. Também há tags com o SHA completo. Confira a imagem efetiva com `docker inspect suwayomi --format '{{.Config.Image}}'`. Uma nova publicação exige atualizar a tag fixa no Compose do NAS.
+
+## Operação no NAS
+
+O Orange Pi 4 Pro usa Linux ARM64 com cerca de 4 GiB de RAM e armazenamento NVMe. O Compose de produção publica a porta 5555 para a 4567 do servidor. O serviço FlareSolverr está na mesma rede em `http://flaresolverr:8191`. A Full usa perfil Balanced, limite de 2 GiB, memória compartilhada de 192 MiB e UID/GID 1000. O [Compose de referência](../orangepi/compose.yaml) tem outros padrões.
+
+| Diretório do container | Conteúdo |
+| --- | --- |
+| `/data` | Banco, configurações, extensões e WebUI |
+| `/data/downloads` | Mangás e miniaturas em volume próprio |
+| `/data/local` | Biblioteca local |
+| `/data/backups` | Backups automáticos, mapeados para a pasta histórica `data/backup` |
+| `/backup` | Cópias manuais de recuperação |
+| `/data/tmp` | Temporários da JVM e capítulos em montagem |
+
+Antes de trocar a imagem, salvar o Compose e parar só o Suwayomi. Copiar o H2 fechado, configurações e extensões. Validar o Compose e executar `docker compose up -d --no-deps suwayomi`. Comparar versão, biblioteca e categorias com as contagens anteriores. Em caso de incompatibilidade do banco, restaurar a cópia com o servidor parado antes de reativar a imagem anterior.
+
+## Leitura offline
+
+`fetchChapterPages` consulta `ChapterForDownload` e `ChapterDownloadHelper` antes de solicitar páginas à fonte. Quando a extensão desaparece, o nome substituto passa a ser o ID numérico. A partir da v2.4.2520, `DirName.kt` procura o diretório numérico e depois tenta reconstruir o ID a partir de `Nome (IDIOMA)` e revisões de 1 a 10. Exige correspondência única. IDs personalizados ou nomes alterados podem exigir migração manual. Há um [teste com dados fictícios](../server/src/test/kotlin/suwayomi/tachidesk/OfflineSourceDirectoryTest.kt).
+
+## WebView e recuperação
+
+O erro 21 ocorre quando `SingletonLock` aponta para um hostname e PID antigos. A Full usa `flock` em `/data/.suwayomi-full.lock` e registra o proprietário em `/data/.suwayomi-full.owner`. A recuperação automática exige exclusividade e correspondência do proprietário. O Xvfb usa `-displayfd` para escolher uma tela livre após reinícios.
+
+Para perfis legados ou de origem desconhecida, parar o serviço, verificar processos e montagens de todos os consumidores do volume e copiar o perfil preservando links. Mover somente os links `SingletonLock`, `SingletonCookie` e `SingletonSocket` para o backup. Manter o perfil, cookies e banco. Se o Docker ainda indicar processos ativos, aguardar o encerramento antes de intervir. Recriar o container também descarta arquivos de tela antigos em `/tmp`.
+
+O teste [test-profile.sh](../orangepi/test-profile.sh) usa volume descartável, testa concorrência, reinício, troca de hostname, encerramento abrupto e proprietário desconhecido. Verifica um arquivo persistente e quadros JPEG. A persistência de sessões reais exige validação adicional.
+
+## Diagnóstico do Comix
+
+Validar em sequência `/health`, a raiz da WebUI, o WebSocket e a extensão. O navegador abriu `https://comix.li/` e transmitiu imagens depois da recuperação. A extensão retornou HTML quando o parser esperava JSON na consulta de populares. Para reproduzir, consultar `sources { nodes { id name lang } }` no GraphQL e chamar `fetchSourceManga` com o ID atual, tipo `POPULAR` e página 1. Conferir versão da extensão, status HTTP e tipo de conteúdo. O sucesso da página inicial não comprova o funcionamento do catálogo.
+
+## Validação da Full v2.4.2523
+
+O [CI ARM64](https://github.com/byancar/Suwayomi-Server/actions/runs/49310339184) aprovou a imagem `orangepi-full-v2.4.2523` do commit `9fae73ea`. A implantação no NAS manteve a biblioteca e recuperou os links obsoletos após recriação. O erro 21 não reapareceu.
+
+- Em uma inicialização houve um SIGSEGV em `getenv` chamado por `libdbus`. O relatório da JVM ficou em `/data/hs_err_pid7.log`. A causa permanece em investigação. Após um reinício automático o serviço ficou saudável e o Comix voltou a transmitir quadros pela WebView.
+- A extensão Comix em inglês ainda recebeu HTTP 403 na API e tentou ler HTML como JSON ao listar os populares. A página inicial e os scripts responderam HTTP 200. Verificar a integração da extensão separadamente antes de atribuir uma nova falha ao perfil.
