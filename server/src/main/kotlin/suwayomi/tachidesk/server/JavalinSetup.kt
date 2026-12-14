@@ -202,6 +202,23 @@ object JavalinSetup {
         val healthPath = ServerSubpath.maybeAddAsPrefix("/health")
         get(healthPath) { ctx -> ctx.result("OK") }
 
+        if (System.getenv("ORANGEPI_METRICS") == "true") {
+            get(ServerSubpath.maybeAddAsPrefix("/metrics")) { ctx ->
+                val runtime = Runtime.getRuntime()
+                val metrics =
+                    buildString {
+                        appendLine("suwayomi_heap_used_bytes ${runtime.totalMemory() - runtime.freeMemory()}")
+                        appendLine("suwayomi_heap_max_bytes ${runtime.maxMemory()}")
+                        appendLine("suwayomi_downloads_free_bytes ${java.io.File(serverConfig.downloadsPath.value).usableSpace}")
+                        val sensor = java.io.File("/sys/class/thermal/thermal_zone0/temp")
+                        runCatching { sensor.readText().trim().toLong() }.getOrNull()?.let {
+                            appendLine("suwayomi_thermal_zone0_celsius ${it / 1000.0}")
+                        }
+                    }
+                ctx.contentType("text/plain; version=0.0.4").result(metrics)
+            }
+        }
+
         get(loginPath) { ctx ->
             val randomToken = UUID.randomUUID().toString()
             ctx.sessionAttribute("form-csrf-token", randomToken)

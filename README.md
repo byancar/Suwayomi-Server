@@ -151,26 +151,36 @@ Open `http://<orange-pi-ip>:4567` in your browser. The service stores data in `/
 
 #### Run the Orange Pi build with Docker
 
-With Docker installed on the Orange Pi, extract the server JAR from the same `.deb`. Run the commands below from the artifact directory as a user with access to Docker.
+On a 64-bit Orange Pi with Docker Compose v2, run the following as the user who will own the data. The default image runs the server and WebUI headlessly. If GHCR asks for authentication, sign in with a GitHub account that has read access to the package.
 
 ```bash
-dpkg-deb -x ./Suwayomi-Server-*-debian-arm64.deb ./orangepi-package
-mkdir -p suwayomi-data
-
-docker run -d --name suwayomi-orangepi --platform linux/arm64 \
-  --restart unless-stopped --publish 4567:4567 \
-  --user "$(id -u):$(id -g)" \
-  --mount "type=bind,source=$PWD/suwayomi-data,target=/data" \
-  --mount "type=bind,source=$PWD/orangepi-package/usr/share/java/suwayomi-server/bin/Suwayomi-Server.jar,target=/opt/Suwayomi-Server.jar,readonly" \
-  eclipse-temurin:21-jre-jammy \
-  java -Dsuwayomi.tachidesk.config.server.rootDir=/data \
-    -Dsuwayomi.tachidesk.config.server.systemTrayEnabled=false \
-    -Dsuwayomi.tachidesk.config.server.initialOpenInBrowserEnabled=false \
-    -Dsuwayomi.tachidesk.config.server.kcefEnabled=false \
-    -jar /opt/Suwayomi-Server.jar
+git clone --single-branch -b release/orangepi https://github.com/byancar/Suwayomi-Server.git
+cd Suwayomi-Server/orangepi
+mkdir -p data/{downloads,backups,local,tmp}
+printf 'PUID=%s\nPGID=%s\n' "$(id -u)" "$(id -g)" > .env
+docker compose up -d
+docker compose ps
+curl -fsS http://localhost:4567/health
 ```
 
-Open `http://<orange-pi-ip>:4567`. The `suwayomi-data` directory keeps your library and settings when you replace the container. This headless setup disables the optional Chromium WebView. If the Debian service is already using port 4567, publish a different host port with `--publish 4568:4567`.
+Open `http://<orange-pi-ip>:4567` on your LAN. Use `docker compose logs -f suwayomi` to inspect startup. To reuse an existing installation, stop it, back up its data and set `DATA_DIR`, `DOWNLOADS_DIR`, `BACKUPS_DIR` and `LOCAL_DIR` in `.env` to the existing absolute paths before starting Compose. Create each directory with write access for the configured UID and GID.
+
+| PROFILE | Java heap | Parallel sources | Suggested MEM_LIMIT |
+| --- | ---: | ---: | ---: |
+| lite (default) | 384 MiB | 1 | 900m |
+| balanced | 768 MiB | 2 | 1600m |
+| performance | 1536 MiB | 4 | 3g |
+
+Set both `PROFILE` and `MEM_LIMIT` in `.env`. These are starting points for testing. `PROFILE=auto` chooses at startup based on available RAM and the cgroup v2 memory limit. Use `JAVA_HEAP`, `MAX_SOURCES`, `CPUS` and `PORT` for individual overrides. The optional `TAG=orangepi-full` image includes Xvfb and enables WebView. Allow extra RAM for Chromium and check your extensions on ARM64.
+
+- At startup, `THUMBNAIL_DAYS=14` and `THUMBNAIL_MIB=128` remove old temporary thumbnails and clear that cache if it still exceeds the size budget.
+- `MIN_FREE_MIB=512` pauses new chapters on low download space and checks temporary storage between pages. Work resumes when space becomes available.
+- `DOWNLOAD_KIB_PER_SEC=0` disables pacing. A positive value spaces out pages per source based on their saved size. Individual requests can burst above that rate.
+- `BACKUP_DAYS=1` and `BACKUP_RETENTION=14` schedule daily application backups with two weeks of retention. Copy backups off the device. Restore them through the WebUI and back up downloaded files separately.
+- `ORANGEPI_METRICS=true` enables Prometheus text at `/metrics` with heap, free space and thermal zone 0 when readable. Use the same access controls as the WebUI.
+- H2 is the default. For a fresh PostgreSQL installation, set a strong `POSTGRES_PASSWORD` in `.env` and use `docker compose -f compose.yaml -f compose.postgres.yaml up -d`. Keep both file arguments for future Compose commands. Switching databases requires a backup and restore.
+
+To update, run `docker compose pull && docker compose up -d`. For a specific image, set `TAG=orangepi-<full-commit-sha>` or `TAG=orangepi-full-<full-commit-sha>` and recreate the container. Back up the database before upgrading in case a migration requires restoring it on rollback.
 
 ## Other methods of getting Suwayomi
 ### Docker

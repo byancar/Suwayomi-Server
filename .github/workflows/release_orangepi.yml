@@ -114,16 +114,21 @@ jobs:
           docker build -f orangepi/Dockerfile --build-arg WEBVIEW=${{ matrix.variant == 'full' }} \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             -t "$IMAGE:$TAG-$GITHUB_SHA" .
-          docker run -d --name suwa -p 127.0.0.1:4567:4567 "$IMAGE:$TAG-$GITHUB_SHA"
+          docker run -d --name suwa -e ORANGEPI_METRICS=true -p 127.0.0.1:4567:4567 "$IMAGE:$TAG-$GITHUB_SHA"
           trap 'docker logs suwa' EXIT
           curl --retry 30 --retry-delay 3 --retry-all-errors -fsS http://localhost:4567/health | grep -qx OK
           curl -fsSL http://localhost:4567/ | grep -i '<html'
+          curl -fsS http://localhost:4567/metrics | grep '^suwayomi_heap_max_bytes '
           docker stop -t 60 suwa
       - name: Publish verified image
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          jar=$(basename server/build/Suwayomi-Server-*.jar .jar)
+          version=${jar#Suwayomi-Server-}
+          docker tag "$IMAGE:$TAG-$GITHUB_SHA" "$IMAGE:$TAG-$version"
+          docker push "$IMAGE:$TAG-$version"
           docker push "$IMAGE:$TAG-$GITHUB_SHA"
           docker tag "$IMAGE:$TAG-$GITHUB_SHA" "$IMAGE:$TAG"
           docker push "$IMAGE:$TAG"

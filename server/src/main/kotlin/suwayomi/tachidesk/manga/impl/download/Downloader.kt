@@ -41,6 +41,10 @@ import suwayomi.tachidesk.manga.impl.download.model.DownloadUpdateType.PROGRESS
 import suwayomi.tachidesk.manga.impl.download.model.DownloadUpdateType.STOPPED
 import suwayomi.tachidesk.manga.model.table.ChapterTable
 import suwayomi.tachidesk.manga.model.table.ChapterUserTable
+import suwayomi.tachidesk.server.ApplicationDirs
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 
 class Downloader(
@@ -167,7 +171,7 @@ class Downloader(
             }
 
             val minimumFreeMiB = System.getenv("MIN_FREE_MIB")?.toLongOrNull() ?: 0L
-            if (minimumFreeMiB > 0 && java.io.File("/data/downloads").usableSpace / 1048576 < minimumFreeMiB) {
+            if (minimumFreeMiB > 0 && File(Injekt.get<ApplicationDirs>().downloadsRoot).usableSpace / 1_048_576 < minimumFreeMiB) {
                 downloadLogger.warn { "Low disk space, waiting before downloading the next chapter" }
                 delay(60_000L)
                 continue

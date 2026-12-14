@@ -10,11 +10,15 @@ services:
       - "${PORT:-4567}:4567"
     environment:
       TZ: ${TZ:-America/Sao_Paulo}
+      ORANGEPI_METRICS: ${ORANGEPI_METRICS:-false}
       PROFILE: ${PROFILE:-lite}
       JAVA_HEAP: ${JAVA_HEAP:-}
       MAX_SOURCES: ${MAX_SOURCES:-}
       BACKUP_DAYS: ${BACKUP_DAYS:-1}
       BACKUP_RETENTION: ${BACKUP_RETENTION:-14}
+      DOWNLOAD_KIB_PER_SEC: ${DOWNLOAD_KIB_PER_SEC:-0}
+      THUMBNAIL_MIB: ${THUMBNAIL_MIB:-128}
+      THUMBNAIL_DAYS: ${THUMBNAIL_DAYS:-14}
       MIN_FREE_MIB: ${MIN_FREE_MIB:-512}
     volumes:
       - ${DATA_DIR:-./data}:/data
