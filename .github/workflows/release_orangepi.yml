@@ -127,11 +127,23 @@ jobs:
             sleep 3
           done
           exit 1
-      - name: Verify WebUI and metrics
+      - name: Wait for bundled WebUI
         run: |
-          curl -fsSL http://localhost:4567/ | grep -i '<html'
-          curl -fsS http://localhost:4567/metrics | grep '^suwayomi_heap_max_bytes '
-          docker stop -t 60 suwa
+          for attempt in {1..60}; do
+            if curl --max-time 5 -fsSL http://127.0.0.1:4567/ -o /tmp/suwa-index.html && grep -qi '<html' /tmp/suwa-index.html; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::WebUI did not serve HTML after startup"
+          docker logs suwa
+          exit 1
+      - name: Verify metrics
+        run: |
+          curl -fsS http://127.0.0.1:4567/metrics -o /tmp/suwa-metrics
+          grep '^suwayomi_heap_max_bytes ' /tmp/suwa-metrics
+      - name: Stop server
+        run: docker stop -t 60 suwa
       - name: Publish verified image
         env:
           GH_TOKEN: ${{ github.token }}
