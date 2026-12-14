@@ -55,6 +55,14 @@ fi
 
 set -- java "$@"
 if [ "$WEBVIEW" = true ]; then
-    exec xvfb-run -a "$@"
+    export DISPLAY=:99
+    Xvfb "$DISPLAY" -screen 0 1280x720x24 -nolisten tcp &
+    display_pid=$!
+    for attempt in 1 2 3 4 5 6 7 8 9 10; do
+        kill -0 "$display_pid"
+        if [ -S /tmp/.X11-unix/X99 ]; then break; fi
+        sleep 1
+    done
+    test -S /tmp/.X11-unix/X99
 fi
 exec "$@"
