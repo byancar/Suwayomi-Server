@@ -81,14 +81,17 @@ fi
 
 set -- java "$@"
 if [ "$WEBVIEW" = true ]; then
-    export DISPLAY=:99
-    Xvfb "$DISPLAY" -screen 0 1280x720x24 -nolisten tcp 9>&- &
+    display_file=$(mktemp)
+    Xvfb -displayfd 3 -screen 0 1280x720x24 -nolisten tcp 3>"$display_file" 9>&- &
     display_pid=$!
     for attempt in 1 2 3 4 5 6 7 8 9 10; do
         kill -0 "$display_pid"
-        if [ -S /tmp/.X11-unix/X99 ]; then break; fi
+        if [ -s "$display_file" ]; then break; fi
         sleep 1
     done
-    test -S /tmp/.X11-unix/X99
+    test -s "$display_file"
+    read -r display_number < "$display_file"
+    unlink "$display_file"
+    export DISPLAY=":$display_number"
 fi
 exec "$@"
