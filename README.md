@@ -14,6 +14,7 @@
     - [Windows](#windows)
     - [macOS](#macos)
     - [GNU/Linux](#gnulinux)
+    - [Orange Pi (ARM64)](#orange-pi-arm64)
   - [Other methods of getting Suwayomi](#other-methods-of-getting-suwayomi)
     - [Docker](#docker)
     - [Arch Linux](#arch-linux)
@@ -125,6 +126,51 @@ Refer to the [Dockerfile](https://github.com/Suwayomi/Suwayomi-Server-docker/blo
 Note that it is required to have an X session active and available to Suwayomi (i.e. `DISPLAY` is set).
 It is not enough to have `WAYLAND_DISPLAY`, if your environment does not provide xwayland (or if you run Suwayomi as a service), you need to use a tool like [`Xvfb`](https://en.wikipedia.org/wiki/Xvfb).
 The Dockerfile linked above also does this.
+
+### Orange Pi (ARM64)
+
+The `release/orangepi` branch builds a Debian package for 64-bit Orange Pi systems, including Debian, Ubuntu, and Armbian. On the Orange Pi, run `dpkg --print-architecture` and check that it prints `arm64`.
+
+Open the latest successful [Orange Pi build](https://github.com/byancar/Suwayomi-Server/actions/workflows/release_orangepi.yml?query=branch%3Arelease%2Forangepi). In **Artifacts**, download `suwayomi-server-orangepi-arm64`, unzip it, and verify the package from the extracted directory.
+
+```bash
+sha256sum -c SHA256SUMS
+```
+
+#### Install the Debian package
+
+The package needs a Java 21 runtime available through APT, such as `openjdk-21-jre` or `zulu21-jre`. Run these commands from the directory containing the extracted `.deb`.
+
+```bash
+sudo apt update
+sudo apt install ./Suwayomi-Server-*-debian-arm64.deb
+sudo systemctl enable --now suwayomi-server
+```
+
+Open `http://<orange-pi-ip>:4567` in your browser. The service stores data in `/var/lib/suwayomi` and reads its startup options from `/etc/suwayomi/server.conf`.
+
+#### Run the Orange Pi build with Docker
+
+With Docker installed on the Orange Pi, extract the server JAR from the same `.deb`. Run the commands below from the artifact directory as a user with access to Docker.
+
+```bash
+dpkg-deb -x ./Suwayomi-Server-*-debian-arm64.deb ./orangepi-package
+mkdir -p suwayomi-data
+
+docker run -d --name suwayomi-orangepi --platform linux/arm64 \
+  --restart unless-stopped --publish 4567:4567 \
+  --user "$(id -u):$(id -g)" \
+  --mount "type=bind,source=$PWD/suwayomi-data,target=/data" \
+  --mount "type=bind,source=$PWD/orangepi-package/usr/share/java/suwayomi-server/bin/Suwayomi-Server.jar,target=/opt/Suwayomi-Server.jar,readonly" \
+  eclipse-temurin:21-jre-jammy \
+  java -Dsuwayomi.tachidesk.config.server.rootDir=/data \
+    -Dsuwayomi.tachidesk.config.server.systemTrayEnabled=false \
+    -Dsuwayomi.tachidesk.config.server.initialOpenInBrowserEnabled=false \
+    -Dsuwayomi.tachidesk.config.server.kcefEnabled=false \
+    -jar /opt/Suwayomi-Server.jar
+```
+
+Open `http://<orange-pi-ip>:4567`. The `suwayomi-data` directory keeps your library and settings when you replace the container. This headless setup disables the optional Chromium WebView. If the Debian service is already using port 4567, publish a different host port with `--publish 4568:4567`.
 
 ## Other methods of getting Suwayomi
 ### Docker
