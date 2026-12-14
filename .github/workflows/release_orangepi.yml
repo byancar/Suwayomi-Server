@@ -84,7 +84,7 @@ jobs:
         run: |
           mkdir -p image/server/build image/orangepi
           cp server/build/Suwayomi-Server-*.jar image/server/build/
-          cp orangepi/Dockerfile orangepi/start.sh image/orangepi/
+          cp orangepi/Dockerfile orangepi/start.sh orangepi/test-profile.sh orangepi/webview.mjs image/orangepi/
           tar -czf image.tar.gz -C image .
 
       - uses: actions/upload-artifact@v7
@@ -147,6 +147,13 @@ jobs:
           grep '^suwayomi_heap_max_bytes ' /tmp/suwa-metrics
       - name: Stop server
         run: docker stop -t 60 suwa
+      - uses: actions/setup-node@v6
+        if: matrix.variant == 'full'
+        with:
+          node-version: '22'
+      - name: Exercise WebView across container replacements
+        if: matrix.variant == 'full'
+        run: bash orangepi/test-profile.sh "$IMAGE:$TAG-$GITHUB_SHA"
       - name: Publish verified image
         env:
           GH_TOKEN: ${{ github.token }}

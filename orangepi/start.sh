@@ -1,6 +1,32 @@
 #!/bin/sh
 set -eu
 
+if [ "$WEBVIEW" = true ]; then
+    # Keep fd 9 across exec so the lock lives as long as the server.
+    exec 9>>/data/.suwayomi-full.lock
+    if ! flock -n 9; then
+        echo "Full profile already in use or filesystem locking unavailable" >&2
+        exit 1
+    fi
+    profile_dir=/data/cache/kcef
+    mkdir -p "$profile_dir"
+    owner=/data/.suwayomi-full.owner
+    lock="$profile_dir/SingletonLock"
+    if [ -L "$lock" ] || [ -e "$lock" ]; then
+        previous=$(cat "$owner" 2>/dev/null || true)
+        if [ -z "$previous" ] || [ "$(readlink "$lock" || true)" != "$previous" ]; then
+            echo "Unknown Chromium profile owner. Stop all users and follow README recovery steps." >&2
+            exit 1
+        fi
+        echo "Recovering stale Chromium profile links from $previous" >&2
+        for name in SingletonCookie SingletonSocket SingletonLock; do
+            if [ -L "$profile_dir/$name" ]; then unlink "$profile_dir/$name"; fi
+        done
+    fi
+    printf '%s-%s\n' "$(hostname)" "$$" > "$owner.tmp"
+    mv -T "$owner.tmp" "$owner"
+fi
+
 profile=${PROFILE:-lite}
 if [ "$profile" = auto ]; then
     limit=$(cat /sys/fs/cgroup/memory.max 2>/dev/null || echo max)
@@ -56,7 +82,7 @@ fi
 set -- java "$@"
 if [ "$WEBVIEW" = true ]; then
     export DISPLAY=:99
-    Xvfb "$DISPLAY" -screen 0 1280x720x24 -nolisten tcp &
+    Xvfb "$DISPLAY" -screen 0 1280x720x24 -nolisten tcp 9>&- &
     display_pid=$!
     for attempt in 1 2 3 4 5 6 7 8 9 10; do
         kill -0 "$display_pid"

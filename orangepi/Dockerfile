@@ -1,7 +1,7 @@
 FROM eclipse-temurin:21-jre-jammy
 ARG WEBVIEW=false
 RUN apt-get update && apt-get install -y --no-install-recommends curl fontconfig fonts-dejavu-core \
-    && if [ "$WEBVIEW" = true ]; then apt-get install -y --no-install-recommends xvfb xauth libgtk-3-0 libnss3 libasound2 libgbm1 libxtst6 libxss1 libxi6 libxrender1 libxext6 libxrandr2 libxcomposite1 libxdamage1 libxkbcommon0 libgl1 libglu1-mesa libxkbfile1 libx11-xcb1 libxfixes3; fi \
+    && if [ "$WEBVIEW" = true ]; then apt-get install -y --no-install-recommends util-linux xvfb xauth libgtk-3-0 libnss3 libasound2 libgbm1 libxtst6 libxss1 libxi6 libxrender1 libxext6 libxrandr2 libxcomposite1 libxdamage1 libxkbcommon0 libgl1 libglu1-mesa libxkbfile1 libx11-xcb1 libxfixes3; fi \
     && rm -rf /var/lib/apt/lists/*
 RUN groupadd -g 1000 suwayomi && useradd -u 1000 -g 1000 -d /data -m suwayomi
 COPY server/build/Suwayomi-Server-*.jar /opt/server.jar

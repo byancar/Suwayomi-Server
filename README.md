@@ -208,6 +208,12 @@ Set both `PROFILE` and `MEM_LIMIT` in `.env`. These are starting points for test
 
 To pin a tested release, add `TAG=orangepi-v2.4.2518` to `.env`. To follow a rolling tag, use `TAG=orangepi` or `TAG=orangepi-full`. Apply changes with `docker compose pull && docker compose up -d`. For a specific image, set `TAG=orangepi-<full-commit-sha>` or `TAG=orangepi-full-<full-commit-sha>` and recreate the container. Back up the database before upgrading in case a migration requires restoring it on rollback.
 
+#### Recover a locked Chromium profile
+
+Full holds an exclusive filesystem lock on the data directory for the server lifetime. Use one instance per data directory on storage that supports `flock`. After a container replacement, startup removes stale Chromium links only when the lock target matches the recorded previous owner.
+
+If startup reports an unknown owner, stop Suwayomi and verify that no other container, host or Chromium process uses the profile. Back up `data/cache/kcef` with symlinks preserved. Move only the `SingletonLock`, `SingletonCookie` and `SingletonSocket` symlinks to a separate backup directory, then start the service and open a WebView. Substitute your configured data directory for `data`. If another instance holds the filesystem lock, stop that instance before retrying.
+
 ## Other methods of getting Suwayomi
 ### Docker
 Check our Official Docker release [Suwayomi Container](https://github.com/orgs/Suwayomi/packages/container/package/tachidesk) for running Suwayomi Server in a docker container. Source code for our container is available at [docker-tachidesk](https://github.com/Suwayomi/docker-tachidesk), an example compose file can also be found there. By default, the server will be running on http://localhost:4567 open this url in your browser.
@@ -312,7 +318,7 @@ This project is a spiritual successor of [TachiWeb-Server](https://github.com/Ta
 
 The `AndroidCompat` module was originally developed by [@null-dev](https://github.com/null-dev) for [TachiWeb-Server](https://github.com/Tachiweb/TachiWeb-server) and is licensed under `Apache License Version 2.0` and `Copyright 2019 Andy Bao and contributors`.
 
-Parts of [Mihon (Tachiyomi)](https://github.com/mihonapp/mihon) is adopted into this codebase, also licensed under `Apache License Version 2.0` and `Copyright 2015 Javier Tomás`.
+Parts of [Mihon (Tachiyomi)](https://github.com/mihonapp/mihon) is adopted into this codebase, also licensed under `Apache License Version 2.0` and `Copyright 2015 Javier TomÃ¡s`.
 
 You can obtain a copy of `Apache License Version 2.0` from  http://www.apache.org/licenses/LICENSE-2.0
 
