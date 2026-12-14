@@ -140,7 +140,11 @@ class MangaQuery {
             opAnd.eq(description, MangaTable.description)
             opAnd.andWhereAll(genre) { MangaTable.genre like "%$it%" }
             opAnd.eq(status?.value, MangaTable.status)
-            opAnd.eq(inLibrary, coalesceDefault(MangaUserTable.inLibrary, false))
+            if (inLibrary == true) {
+                opAnd.eq(true, MangaUserTable.inLibrary)
+            } else {
+                opAnd.eq(inLibrary, coalesceDefault(MangaUserTable.inLibrary, false))
+            }
             opAnd.eq(inLibraryAt, coalesceDefault(MangaUserTable.inLibraryAt, 0))
             opAnd.eq(realUrl, MangaTable.realUrl)
             opAnd.eq(lastFetchedAt, MangaTable.lastFetchedAt)
@@ -333,7 +337,13 @@ class MangaQuery {
 
         val getAsCursor: (MangaType) -> Cursor = (order?.firstOrNull()?.by ?: MangaOrderBy.ID)::asCursor
 
-        val resultsAsType = queryResults.results.map { MangaType(it) }
+        // Reuse the per-user aggregate only when this selection already needs it.
+        val selection = dataFetchingEnvironment.selectionSet
+        val shareStats =
+            listOf("unreadCount", "downloadCount", "bookmarkCount").any {
+                selection.contains("nodes/$it") || selection.contains("nodes/user/$it")
+            }
+        val resultsAsType = queryResults.results.map { row -> MangaType(row).apply { shareChapterStats = shareStats } }
 
         return MangaNodeList(
             resultsAsType,

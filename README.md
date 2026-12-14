@@ -166,6 +166,8 @@ sudo systemctl enable --now suwayomi-server
 
 Open `http://<orange-pi-ip>:4567` in your browser. The service stores data in `/var/lib/suwayomi` and reads its startup options from `/etc/suwayomi/server.conf`.
 
+On the first startup after upgrading, migration M0069 builds library and chapter indexes. Allow extra startup time for large libraries. Keep a backup before upgrading. See the [performance notes](docs/memory.md#desempenho-da-biblioteca) for measurements on the Orange Pi 4 Pro.
+
 #### Run the Orange Pi build with Docker
 
 Use the [public ARM64 images](https://github.com/byancar/Suwayomi-Server/pkgs/container/suwayomi-server) on an Orange Pi 4 Pro running 64-bit Linux. Compose pulls the server and WebUI together. The Debian package is only needed for a native installation.
