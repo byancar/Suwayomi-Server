@@ -168,6 +168,8 @@ Open `http://<orange-pi-ip>:4567` in your browser. The service stores data in `/
 
 On the first startup after upgrading, migration M0069 builds library and chapter indexes. Allow extra startup time for large libraries. Keep a backup before upgrading. See the [performance notes](docs/memory.md#desempenho-da-biblioteca) for measurements on the Orange Pi 4 Pro.
 
+If FlareSolverr returns a browser preview for a JSON endpoint, the server validates the JSON before forwarding it. An `Invalid fallback` warning includes the host and original HTTP status. A 200 from FlareSolverr alone does not confirm that the source returned usable data.
+
 #### Run the Orange Pi build with Docker
 
 Use the [public ARM64 images](https://github.com/byancar/Suwayomi-Server/pkgs/container/suwayomi-server) on an Orange Pi 4 Pro running 64-bit Linux. Compose pulls the server and WebUI together. The Debian package is only needed for a native installation.

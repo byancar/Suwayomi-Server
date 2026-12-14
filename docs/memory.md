@@ -68,3 +68,20 @@ A migration M0069 indexa a biblioteca por usuário e os capítulos por mangá, n
 Em uma cópia isolada do H2 no Orange Pi 4 Pro com 506 obras na biblioteca e 65.437 capítulos, o EXPLAIN ANALYZE aquecido da consulta de IDs de maior número passou de 297 para 35 ms. A seleção de IDs da biblioteca sem categoria passou de 22 para 12 ms. São amostras individuais de SQL simplificado. A consulta GraphQL completa inclui outros campos e pode levar mais tempo.
 
 O H2 ignorou o índice experimental de categoria. Nos testes de seis consultas de seleção de capítulos com dois ou quatro workers, lotes de 100, 250 e 500 IDs não mostraram vantagem consistente sobre um lote de 506. Mantivemos o agendamento dos DataLoaders e os avisos do Exposed.
+
+### Comparativo GraphQL da Full no NAS
+
+Em 14/12/2026, duas réplicas isoladas com o perfil Balanced e limite de 2 GiB consultaram as mesmas 506 obras com totais, indicadores e seis seletores de capítulos. As 21 respostas de cada imagem tiveram o mesmo hash abreviado. A primeira consulta foi medida separadamente das 20 seguintes. O p95 usa a 19ª amostra em ordem crescente.
+
+| Imagem | Primeira | Mediana quente | p95 quente | CPU acumulada do contêiner durante o teste |
+| --- | ---: | ---: | ---: | ---: |
+| v2.4.2523 | 5,142 s | 0,936 s | 1,846 s | 124,9 s |
+| 62ba49e1 | 7,618 s | 0,902 s | 2,018 s | 142,1 s |
+
+A nova imagem usava 809 MiB ao final. O kernel não forneceu o pico de memória. A primeira inicialização inclui a migração, e tarefas de fundo podem afetar os tempos. Uma rodada por imagem não permite atribuir a regressão a uma causa específica. A melhora de 3,6% na mediana ficou abaixo da meta de 30%. Mantida a v2.4.2523 em produção. Repetir em ordem alternada com a migração já aplicada antes de atualizar o NAS.
+
+## FlareSolverr e respostas JSON
+
+Quando o FlareSolverr informa que nenhum desafio foi detectado, o servidor valida o corpo alternativo 2xx antes de atualizar o User-Agent. O interceptor reconhece JSON por Accept, pelo tipo declarado na resposta ou, com Accept ausente ou genérico, por um segmento `api` ou final `.json` no caminho. HTML solicitado explicitamente permanece HTML.
+
+O servidor aceita JSON puro ou encapsulado em um elemento pre isolado do Chromium. Ele descarta os cabeçalhos da resposta de erro original. Um aviso `Invalid fallback` indica corpo vazio ou formato incompatível e inclui host e status original. Uma recusa HTTP 403 pode persistir mesmo com o serviço funcionando. Testes locais em `FallbackResponseTest`.
