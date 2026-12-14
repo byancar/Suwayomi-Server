@@ -1,0 +1,78 @@
+name: Package Suwayomi for Orange Pi
+
+on:
+  push:
+    branches:
+      - release/orangepi
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: Build Debian ARM64 package
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 45
+    steps:
+      - name: Checkout release branch
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate Gradle Wrapper
+        uses: gradle/actions/wrapper-validation@v5
+
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          java-version: '25'
+          distribution: zulu
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Configure Gradle
+        run: |
+          mkdir -p ~/.gradle
+          cp .github/runner-files/ci-gradle.properties ~/.gradle/gradle.properties
+
+      - name: Build server with WebUI
+        env:
+          ProductBuildType: Stable
+        run: ./gradlew :server:downloadWebUI :server:shadowJar --stacktrace
+
+      - name: Install Debian packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential debhelper dh-exec
+
+      - name: Build and verify package
+        env:
+          CI: 'false'
+          LC_ALL: C
+        run: |
+          mkdir -p dist
+          scripts/bundler.sh -o dist debian-arm64
+          packages=(dist/*.deb)
+          test "${#packages[@]}" -eq 1
+          package="${packages[0]}"
+          test "$(dpkg-deb -f "$package" Architecture)" = arm64
+          dpkg-deb -x "$package" "$RUNNER_TEMP/orangepi-package"
+          readelf -h "$RUNNER_TEMP/orangepi-package/usr/share/java/suwayomi-server/bin/catch_abort.so" \
+            | grep -Eq 'Machine:[[:space:]]+AArch64$'
+          cd dist
+          sha256sum -- *.deb > SHA256SUMS
+
+      - name: Upload Orange Pi package
+        uses: actions/upload-artifact@v7
+        with:
+          name: suwayomi-server-orangepi-arm64
+          path: |
+            dist/*.deb
+            dist/SHA256SUMS
+          if-no-files-found: error
