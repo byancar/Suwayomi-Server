@@ -14,6 +14,8 @@ concurrency:
 
 jobs:
   package:
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     name: Build Debian ARM64 package
     runs-on: ubuntu-22.04-arm
     timeout-minutes: 45
@@ -45,6 +47,14 @@ jobs:
         env:
           ProductBuildType: Stable
         run: make build
+
+      - name: Derive Orange Pi tag from the JAR
+        id: version
+        run: |
+          jar=$(basename server/build/Suwayomi-Server-*.jar .jar)
+          version=${jar#Suwayomi-Server-}
+          [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "tag=$version-orangepi" >> "$GITHUB_OUTPUT"
 
       - name: Check offline source resolution
         run: ./gradlew :server:test --tests suwayomi.tachidesk.OfflineSourceDirectoryTest --tests eu.kanade.tachiyomi.network.interceptor.FallbackResponseTest --stacktrace
@@ -166,3 +176,18 @@ jobs:
           docker push "$IMAGE:$TAG-$GITHUB_SHA"
           docker tag "$IMAGE:$TAG-$GITHUB_SHA" "$IMAGE:$TAG"
           docker push "$IMAGE:$TAG"
+
+  tag:
+    name: Tag Orange Pi release
+    needs: [package, docker]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Push release tag
+        env:
+          TAG: ${{ needs.package.outputs.tag }}
+        run: |
+          [[ "$TAG" == v*-orangepi ]]
+          git push origin "$GITHUB_SHA:refs/tags/$TAG"
