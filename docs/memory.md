@@ -93,3 +93,33 @@ The server accepts raw JSON or JSON wrapped in a single standalone Chromium `pre
 ## Origin HTTP status
 
 When FlareSolverr reports that it detected no challenge, the interceptor checks `solution.status` before using the body or cookies. Document errors end the attempt and report the host and HTTP status code. A status of 0 preserves the original code and triggers an unknown status warning. The interceptor does not automatically retry HTTP 429 responses. It displays `Retry-After` in seconds when available. The HTTP status of `POST /v1` describes only the internal service.
+
+## Comix comparison on December 15, 2026
+
+Mihon 0.21.3 displayed titles with Comix EN 1.6.70 on BlueStacks Pie64. Its preferred mirror was `comix.li`. The NAS used `comix.st` in production. Fresh Full replicas used `comix.li`, the Lite memory profile and isolated databases. The tests below used published images before the local diagnostic changes.
+
+| Full build | Package | Result |
+| --- | --- | --- |
+| 2523 | Installed NAS JAR | 247 classes, popular titles failed with an IOException. The exact status was not captured. |
+| 2529 | Installed NAS JAR | 247 classes preserved. Installation only. |
+| 2529 | Keiyoushi JAR | 255 classes preserved. Popular titles returned HTTP 403. |
+| 2529 | Keiyoushi APK | The JVM rejected converted bytecode in s1 with a bad operand stack type before catalog access. |
+
+The NAS and published JARs share 198 byte-identical classes. Eight class names occur only in the NAS package and sixteen only in the published package. The archives passed CRC checks. Neither class count nor version alone establishes package equivalence. The official JAR loaded but did not restore catalog access. Search, details and chapters remain unverified on the replicas.
+
+## APK conversion and installation validation
+
+The original conversion failed JVM verification for 55 of the 233 classes in the English Comix 1.6.70 APK (SHA-256 `5eb7667c7651a6ae8efea78e3cd530a39254e321cc665acb21d51998e23f3d4e`). The DEX allocated a subclass and called an ancestor constructor. dex2jar 2.4.39 sometimes allocated the ancestor instead. See [Suwayomi issue 2612](https://github.com/Suwayomi/Suwayomi-Server/issues/2612).
+
+ConstructorReader restores missing forwarding constructors before conversion. BytecodeEditor uses the extension's class hierarchy when recomputing stack frames. All 233 classes passed constructor verification on Java 21 without initialization. To include this integration test, set SUWAYOMI_TEST_APK to the APK path and SUWAYOMI_TEST_CLASS_COUNT to 233 before running the ConversionTest and ExtensionInstallTest suites. Without an APK the integration test is skipped.
+
+The installer compares same-version JARs before replacing files. It keeps the previous loader and JAR until activation succeeds. Local tests cover failed activation, successful retirement, same-version differences, constructor chains, branch boundaries and existing constructors.
+
+### ARM64 validation on December 15
+
+A disposable Full 2529 container loaded 47 locally compiled classes ahead of the published server JAR, including experimental HTTP handling tested separately. The replica used an isolated database, the Lite memory profile and a 1350 MiB limit. No production volumes were mounted.
+
+- The APK installed and produced 233 classes. A different JAR with the same version was rejected. The installed JAR hash and source ID survived restart.
+- Comix popular titles still failed. The redacted diagnostics did not identify the error or HTTP status in this run. Search and chapter retrieval were not tested for Comix.
+- MangaDex 1.6.7 returned 20 popular titles. Search found the selected title and the server loaded its details and nine chapters.
+- Sampled memory ranged from 455.8 to 498.9 MiB. These readings do not establish peak usage. The replica was removed. A standalone release build and a production deployment remain untested.
