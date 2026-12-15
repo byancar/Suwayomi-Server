@@ -63,6 +63,8 @@ O [CI ARM64](https://github.com/byancar/Suwayomi-Server/actions/runs/49310339184
 
 ## Desempenho da biblioteca
 
+Consulte a [análise de desempenho e o plano de experimentos](performance-orangepi.md) para avaliar a arquitetura, os resumos da biblioteca e as metas de latência.
+
 A migration M0069 indexa a biblioteca por usuário e os capítulos por mangá, número e desempates. A consulta de biblioteca usa igualdade direta para `condition.inLibrary = true`. O valor falso continua incluindo obras sem registro do usuário. Ao pedir `nodes.chapters.totalCount` com contadores de leitura, download ou favoritos, o GraphQL reutiliza a agregação do DataLoader da requisição.
 
 Em uma cópia isolada do H2 no Orange Pi 4 Pro com 506 obras na biblioteca e 65.437 capítulos, o EXPLAIN ANALYZE aquecido da consulta de IDs de maior número passou de 297 para 35 ms. A seleção de IDs da biblioteca sem categoria passou de 22 para 12 ms. São amostras individuais de SQL simplificado. A consulta GraphQL completa inclui outros campos e pode levar mais tempo.
